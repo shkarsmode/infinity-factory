@@ -61,6 +61,9 @@ Long-term: Ignition, then endless Resonance levels with a choice of boon each le
 - **Storage Silo** (2 x 2): FIFO buffer of 300 items, one output.
 - Machines accept their ingredients from a belt pointing into **any** side and output
   from a **fixed output port** shown with an arrow.
+- A building placed over conveyors replaces them (refunded), so a machine can be
+  dropped straight into a running line. Conveyors never replace buildings.
+- A machine that has never worked adapts its recipe to the first item it is fed.
 
 ## 5. Production
 
@@ -73,7 +76,7 @@ Long-term: Ignition, then endless Resonance levels with a choice of boon each le
 | Assembler | 3x3 | 10 MW | 3,000 | Phase I |
 | Pumpjack | 3x3 | 8 MW | 4,000 | Phase II |
 | Refinery | 3x3 | 15 MW | 6,000 | Phase II |
-| Fabricator | 4x4 | 40 MW | 25,000 | Phase III |
+| Quantum Fabricator | 4x4 | 40 MW | 25,000 | Phase IV |
 
 ### Items (base price in credits)
 
@@ -134,8 +137,8 @@ to it is sold at market price, so its inputs never jam.
 |---|---|---|---|
 | I | Foundation | 150 Iron Ingot, 80 Concrete | Tier 2: Foundry, Assembler, Steel, Circuits |
 | II | Lattice | 200 Steel Beam, 120 Circuit Board | Tier 3: Pumpjack, Refinery, Motor, Glass, Silicon |
-| III | Conduction | 150 Motor, 120 Reinforced Frame, 300 Glass | Tier 4: Fabricator, Lumen Cell, Processor |
-| IV | Cognition | 150 Processor, 400 Plastic, 80 Lumen Cell | Quantum Core, Infinity Module |
+| III | Conduction | 150 Motor, 120 Reinforced Frame, 300 Glass | Processor, Lumen Cell, tier 3 research |
+| IV | Cognition | 150 Processor, 400 Plastic, 80 Lumen Cell | Quantum Fabricator, Quantum Core, Infinity Module |
 | V | Ignition | 100 Quantum Core, 25 Infinity Module | Resonance |
 | R n | Resonance | Infinity Modules, growing x1.5 per level | choose 1 of 3 boons |
 
@@ -144,10 +147,14 @@ fills in as deliveries arrive.
 
 ## 9. Research (credits)
 
-Tier 1: Trade Port, Storage Silo, Coal Power, Conveyor Mk2, Drill Mk2.
-Tier 2: Machining I, Trade Network I, Market Analytics, Contract Desk, Drill Mk3.
-Tier 3: Conveyor Mk3, Solar Power, Machining II, Trade Network II, Night Shift (offline).
-Tier 4: Lumenite Drilling, Fusion Power, Conveyor Mk4, Machining III, Trade Network III.
+Tier 0 (start): Trade Port, Coal Power, Engine Capacitors, Drill Mk2, Conveyor Mk2,
+Storage Silo.
+Tier I (after Phase I): Machining I, Trade Network I, Market Analytics, Contract Desk,
+Drill Mk3.
+Tier II (after Phase II): Conveyor Mk3, Solar Power, Engine Capacitors II, Machining II,
+Trade Network II, Night Shift (offline).
+Tier III (after Phase III): Lumenite Drilling, Fusion Power, Conveyor Mk4, Machining III,
+Trade Network III.
 
 Upgrades are global: researching Conveyor Mk2 upgrades every belt at once.
 
@@ -162,18 +169,19 @@ coal power. After that the Engine phases and contracts carry the player.
 
 | Action | Input |
 |---|---|
-| Pan | WASD / arrows / middle drag |
+| Pan | WASD / arrows (Shift faster), left drag on empty ground, middle drag |
 | Orbit | right drag, Q / E |
-| Zoom | wheel |
+| Zoom | wheel (toward the cursor) |
 | Place / select | left click (drag for belts) |
 | Rotate | R |
-| Cancel | right click / Esc |
-| Copy hovered building | C |
-| Demolish tool | X (drag for an area) |
-| Toolbar | 1 - 9 |
-| Research / Market / Stats / Land | T / M / G / L |
-| Hide UI (photo mode) | H |
-| Pause | Space |
+| Cancel | right click without dragging / Esc |
+| Copy hovered building with its recipe | C |
+| Demolish tool | X (drag for an area), Delete removes the selection |
+| Build hotkeys | 1 - 0 |
+| Research / Market / Contracts / Stats / Land | T / M / K / G / L |
+| Help | H / F1 |
+| Fly to the Engine | F |
+| Pause / game speed | Space / [ and ] |
 
 ## 12. Technical architecture
 
