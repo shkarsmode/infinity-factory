@@ -5,6 +5,9 @@
   "type": "module",
   "description": "A 3D industrial automation game for the browser: build the factory that builds the Infinity Engine.",
   "license": "MIT",
+  "engines": {
+    "node": ">=20.19"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
