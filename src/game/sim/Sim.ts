@@ -65,6 +65,8 @@ export interface PlaceCheck {
   resource?: number;
   rate?: number;
   tiles?: number;
+  /** Conveyors in the footprint will be replaced. */
+  replaces?: boolean;
 }
 
 export const START_CREDITS = 600;
@@ -205,13 +207,20 @@ export class Sim {
     if (!this.isUnlocked(def)) return { ok: false, reason: 'Locked' };
     const w = rot & 1 ? def.h : def.w;
     const h = rot & 1 ? def.w : def.h;
+    // Conveyors under a new building are replaced (and refunded), so a
+    // machine can be dropped straight into an existing line.
+    let refund = 0;
     for (let ty = y; ty < y + h; ty++)
       for (let tx = x; tx < x + w; tx++) {
         if (!inMap(tx, ty)) return { ok: false, reason: 'Out of bounds' };
         if (!this.isOwnedTile(tx, ty)) return { ok: false, reason: 'Land not owned' };
-        if (this.grid[tileIndex(tx, ty)]) return { ok: false, reason: 'Blocked' };
+        const id = this.grid[tileIndex(tx, ty)];
+        if (id) {
+          if (def.kind === 'belt' || !(this.entities.get(id) instanceof Belt)) return { ok: false, reason: 'Blocked' };
+          refund += B.belt.cost;
+        }
       }
-    const res: PlaceCheck = { ok: true };
+    const res: PlaceCheck = { ok: true, replaces: refund > 0 };
     if (def.kind === 'extractor' || def.kind === 'pumpjack') {
       const best = this.previewExtraction(def, x, y, w, h);
       if (best.resource < 0) return { ok: false, reason: def.kind === 'pumpjack' ? 'Needs an oil well' : 'Needs ore underneath' };
@@ -220,8 +229,17 @@ export class Sim {
       res.rate = best.rate * this.mods.drillMult * 60;
       res.tiles = best.tiles;
     }
-    if (!ignoreCost && this.credits < def.cost) return { ...res, ok: false, reason: 'Not enough credits' };
+    if (!ignoreCost && this.credits + refund < def.cost) return { ...res, ok: false, reason: 'Not enough credits' };
     return res;
+  }
+
+  /** Remove the conveyors inside a footprint, refunding them. Items on them are lost. */
+  private clearBelts(x: number, y: number, w: number, h: number) {
+    for (let ty = y; ty < y + h; ty++)
+      for (let tx = x; tx < x + w; tx++) {
+        const e = this.entityAt(tx, ty);
+        if (e instanceof Belt) this.remove(e.id);
+      }
   }
 
   previewExtraction(def: BuildingDef, x: number, y: number, w: number, h: number) {
@@ -261,6 +279,7 @@ export class Sim {
     if (def.kind === 'belt') return this.placeBelt(x, y, rot);
     const check = this.canPlace(def, x, y, rot);
     if (!check.ok) return null;
+    if (check.replaces) this.clearBelts(x, y, rot & 1 ? def.h : def.w, rot & 1 ? def.w : def.h);
     this.credits -= def.cost;
     const e = this.spawn(def, x, y, rot);
     if (e instanceof Machine) {

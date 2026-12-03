@@ -433,7 +433,17 @@ export class Machine extends Entity {
     return this.recipe ? Math.max(4, this.recipe.output[1] * 3) : 0;
   }
 
-  accept(_sim: Sim, item: number): boolean {
+  /** A machine that has never worked adapts its recipe to the first item it is fed. */
+  private adapt(sim: Sim, item: number) {
+    const r = this.recipe;
+    if (r && (this.crafted > 0 || this.active || this.out > 0 || r.inputs.some(([it]) => it === item))) return;
+    if (this.inv.some((v) => v > 0)) return;
+    const alt = sim.availableRecipes(this.def).find((c) => c.inputs.some(([it]) => it === item));
+    if (alt && alt !== r) this.setRecipe(alt);
+  }
+
+  accept(sim: Sim, item: number): boolean {
+    this.adapt(sim, item);
     const r = this.recipe;
     if (!r) return false;
     for (let k = 0; k < r.inputs.length; k++) {
@@ -585,7 +595,7 @@ export class TradePort extends Entity {
 
   tick(sim: Sim, dt: number) {
     this.sinceLaunch += dt;
-    if (this.pending > 0 && (this.pending >= 24 || this.sinceLaunch > 9)) {
+    if (this.pending > 0 && ((this.pending >= 24 && this.sinceLaunch > 5.5) || this.sinceLaunch > 9)) {
       sim.emit({ type: 'launch', id: this.id, items: this.pending, value: this.pendingValue });
       this.pending = 0;
       this.pendingValue = 0;

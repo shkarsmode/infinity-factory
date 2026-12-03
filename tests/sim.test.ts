@@ -98,6 +98,33 @@ describe('logistics', () => {
     expect(sim.stats.lifetimeProduced[I.iron_ingot]).toBeGreaterThan(45);
   });
 
+  it('drops a machine into a running belt, replacing and refunding the conveyors', () => {
+    const sim = makeSim();
+    paint(sim, 50, 62, 2, 2, I.iron_ore);
+    sim.place(B.extractor, 50, 62, 1);
+    belts(sim, 52, 62, 60, 62);
+    seconds(sim, 20);
+    expect(sim.canPlace(B.smelter, 54, 62, 1)).toMatchObject({ ok: true, replaces: true });
+    // a building can never replace another building
+    expect(sim.canPlace(B.smelter, 50, 62, 1).ok).toBe(false);
+    const credits = sim.credits;
+    const sm = sim.place(B.smelter, 54, 62, 1, R.iron_ingot) as Machine;
+    expect(sm).toBeTruthy();
+    // two conveyors refunded, the smelter paid for
+    expect(sim.credits).toBe(credits + 2 * B.belt.cost - B.smelter.cost);
+    expect(sim.entityAt(54, 62)).toBe(sm);
+    expect(sim.entityAt(55, 63)).toBe(sm);
+    seconds(sim, 60);
+    expect(sim.progress[0]).toBeGreaterThan(15);
+  });
+
+  it('never lays a conveyor over a building', () => {
+    const sim = makeSim();
+    sim.place(B.router, 55, 55, 0);
+    expect(sim.canPlaceBelt(55, 55).ok).toBe(false);
+    expect(sim.canPlace(B.belt, 55, 55, 0).ok).toBe(false);
+  });
+
   it('splits evenly through a router', () => {
     const sim = makeSim();
     sim.techs.add('trade_port');

@@ -56,7 +56,7 @@ export const TUTORIAL: TutorialStep[] = [
   {
     key: 'smelter',
     title: 'Smelt iron ingots',
-    hint: 'Ingots sell for three times the ore. Put a Smelter (5) in the line: belts enter from any side, the arrow is its output.',
+    hint: 'Ingots sell for three times the ore. Drop a Smelter (5) right onto the belt, arrow along the flow (R rotates). It replaces the conveyor under it.',
     reward: 120,
     highlight: 'smelter',
     done: (sim) => sim.stats.lifetimeProduced[I.iron_ingot] >= 1,
