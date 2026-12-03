@@ -38,7 +38,7 @@ export const TUTORIAL: TutorialStep[] = [
   {
     key: 'extractor',
     title: 'Drill the iron deposit',
-    hint: 'Pick the Extractor (4) and place it on the rust-red rocks. Every ore tile it covers adds output.',
+    hint: 'Pick the Extractor (4), press R until its arrow faces the Engine, and place it on the rust-red rocks. Every ore tile it covers adds output.',
     reward: 60,
     highlight: 'extractor',
     target: nearestDeposit(I.iron_ore),
