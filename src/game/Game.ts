@@ -14,13 +14,16 @@ import { Particles } from '../render/Particles';
 import { QUALITY, Renderer } from '../render/Renderer';
 import { Terrain } from '../render/Terrain';
 import * as ui from '../ui/store';
-import { BOON, PHASES, TECH } from './content/progression';
+import { boonDesc, boonName, itemName, phaseName, phaseUnlocks, t, techEffect, techName, tutTitle } from '../i18n';
+import { Bot } from './bot/Bot';
+import { PHASES, TECH } from './content/progression';
 import { ITEMS } from './content/items';
 import { Input } from './Input';
 import { EngineCore, Status, TradePort } from './sim/entities';
 import { applyOffline, deserialize, type SaveData, serialize } from './sim/save';
 import { Sim, type SimEvent } from './sim/Sim';
 import { SECTOR, SECTORS, TICK } from './sim/world';
+import { fmt } from './format';
 
 const SAVE_KEY = 'infinity-factory:save';
 const BACKUP_KEY = 'infinity-factory:backup';
@@ -85,10 +88,22 @@ export class Game {
   private mix: MachineMix = { extractor: 0, smelter: 0, press: 0, foundry: 0, assembler: 0, generator: 0, refinery: 0, fusion: 0, port: 0, belts: 0, engine: 0 };
   private intensity = 0;
   private lastSfx = new Map<string, number>();
+  private botLine = 0;
+  readonly bot: Bot;
   inGame = false;
 
   constructor(readonly canvas: HTMLCanvasElement, floatLayer: HTMLElement) {
     this.floatLayer = floatLayer;
+    const game = this;
+    this.bot = new Bot({
+      get sim() {
+        return game.sim;
+      },
+      say: (text) => game.botSay(text),
+      focus: (tx, ty) => game.botFocus(tx, ty),
+      research: (key) => game.research(key),
+      chooseBoon: (key) => game.chooseBoon(key),
+    });
     this.rig = new CameraRig(innerWidth / innerHeight);
     this.renderer = new Renderer(canvas, this.rig.camera);
     this.env = new Environment(this.renderer.renderer, this.renderer.scene);
@@ -224,7 +239,7 @@ export class Game {
     this.play('ui_open');
     if (fresh) {
       setTimeout(() => {
-        ui.phaseBanner.value = { phase: 0, name: 'Foundation', kicker: 'The Engine awaits  /  Phase I' };
+        ui.phaseBanner.value = { phase: 0, name: phaseName(0), kicker: 'The Engine awaits  /  Phase I' };
         this.play('phase', undefined, undefined, 0.5);
       }, 900);
       setTimeout(() => {
@@ -274,10 +289,10 @@ export class Game {
       this.playTime = data.playTime ?? 0;
       this.setSim(sim);
       void this.save();
-      ui.notify({ kind: 'good', title: 'Save imported' });
+      ui.notify({ kind: 'good', title: t('Save imported') });
       return true;
     } catch {
-      ui.notify({ kind: 'bad', title: 'Could not read that save file' });
+      ui.notify({ kind: 'bad', title: t('Could not read that save file') });
       return false;
     }
   }
@@ -339,6 +354,7 @@ export class Game {
       }
       simDt = dt;
     }
+    if (this.inGame && !ui.paused.value) this.bot.update(dt);
     this.alpha = this.acc / TICK;
     this.worldTime += simDt;
     this.drainEvents();
@@ -491,12 +507,16 @@ export class Game {
         this.play('phase');
         if (e.resonance === 0) {
           const def = PHASES[p - 1];
-          ui.phaseBanner.value = { phase: p, name: def ? def.name : 'Resonance' };
+          ui.phaseBanner.value = { phase: p, name: def ? phaseName(p - 1) : t('Resonance {n}', { n: 1 }) };
           setTimeout(() => (ui.phaseBanner.value = null), 6500);
-          ui.notify({ kind: 'phase', title: `Phase ${def?.numeral ?? p} complete: ${def?.name ?? ''}`, text: def ? `Unlocked: ${def.unlocks.join(', ')}` : undefined });
+          ui.notify({
+            kind: 'phase',
+            title: t('Phase {n} complete: {name}', { n: def?.numeral ?? p, name: phaseName(p - 1) }),
+            text: def ? t('Unlocked: {list}', { list: phaseUnlocks(p - 1).join(', ') }) : undefined,
+          });
           if (p === 5) ui.victory.value = true;
         } else {
-          ui.notify({ kind: 'phase', title: `Resonance ${e.resonance} reached` });
+          ui.notify({ kind: 'phase', title: t('Resonance {n} reached', { n: e.resonance }) });
         }
         void this.save();
         break;
@@ -506,37 +526,50 @@ export class Game {
         this.play('boon');
         break;
       case 'research': {
-        const t = TECH[e.key];
+        const tech = TECH[e.key];
         this.play('research');
-        ui.notify({ kind: 'research', title: `Research complete: ${t?.name ?? e.key}`, text: t?.effect });
+        ui.notify({ kind: 'research', title: t('Research complete: {name}', { name: tech ? techName(tech) : e.key }), text: tech ? techEffect(tech) : undefined });
         break;
       }
       case 'sector':
         this.terrain.setSectors(sim.owned, ui.tool.value.kind === 'land' ? this.buyable() : null, -1);
         this.play('sector');
-        this.float(e.sx * SECTOR + SECTOR / 2, e.sy * SECTOR + SECTOR / 2, 3, 'Land acquired', 'good');
+        this.float(e.sx * SECTOR + SECTOR / 2, e.sy * SECTOR + SECTOR / 2, 3, t('Land acquired'), 'good');
         break;
       case 'market':
-        ui.notify({ kind: e.good ? 'good' : 'bad', title: 'Market news', text: e.text, icon: e.item !== undefined ? 'item:' + ITEMS[e.item].key : undefined });
+        ui.notify({
+          kind: e.good ? 'good' : 'bad',
+          title: t('Market news'),
+          text:
+            e.item === undefined
+              ? t(e.text)
+              : t(e.good ? 'Demand surge: {item} pays x1.8 for 3:00' : 'Glut: {item} pays x0.6 for 3:00', { item: itemName(e.item) }),
+          icon: e.item !== undefined ? 'item:' + ITEMS[e.item].key : undefined,
+        });
         this.play('notify');
         break;
       case 'order_new':
-        ui.notify({ kind: 'order', title: 'New contract', text: `${e.qty} x ${ITEMS[e.item].name} for $${fmt(e.reward)} bonus`, icon: 'item:' + ITEMS[e.item].key });
+        ui.notify({
+          kind: 'order',
+          title: t('New contract'),
+          text: t('{qty} x {item} for ${reward} bonus', { qty: e.qty, item: itemName(e.item), reward: fmt(e.reward) }),
+          icon: 'item:' + ITEMS[e.item].key,
+        });
         this.play('order_new');
         break;
       case 'order_done':
-        ui.notify({ kind: 'good', title: 'Contract fulfilled', text: `+$${fmt(e.reward)}`, icon: 'item:' + ITEMS[e.item].key });
+        ui.notify({ kind: 'good', title: t('Contract fulfilled'), text: `+$${fmt(e.reward)}`, icon: 'item:' + ITEMS[e.item].key });
         this.play('order_done');
         break;
       case 'order_expired':
-        ui.notify({ kind: 'bad', title: 'Contract expired', text: ITEMS[e.item].name });
+        ui.notify({ kind: 'bad', title: t('Contract expired'), text: itemName(e.item) });
         break;
       case 'tutorial':
-        ui.notify({ kind: 'good', title: `Objective complete: ${e.title}`, text: e.reward ? `+$${fmt(e.reward)}` : undefined });
+        ui.notify({ kind: 'good', title: t('Objective complete: {title}', { title: tutTitle(e) }), text: e.reward ? `+$${fmt(e.reward)}` : undefined });
         this.play('tutorial');
         break;
       case 'power':
-        if (!e.ok) ui.notify({ kind: 'bad', title: 'Power shortage', text: 'Machines slow down. Build generators or research Engine Capacitors.' });
+        if (!e.ok) ui.notify({ kind: 'bad', title: t('Power shortage'), text: t('Machines slow down. Build generators or research Engine Capacitors.') });
         this.play(e.ok ? 'power_up' : 'power_down');
         break;
       default:
@@ -681,19 +714,37 @@ export class Game {
     if (this.sim.chooseBoon(key)) {
       ui.boonChoice.value = this.sim.pendingBoons;
       this.play('boon');
-      ui.notify({ kind: 'good', title: `Boon: ${BOON[key]?.name ?? key}`, text: BOON[key]?.desc });
+      ui.notify({ kind: 'good', title: t('Boon: {name}', { name: boonName(key) }), text: boonDesc(key) });
     }
   }
 
   focusEngine() {
     this.rig.focus(0, 0, 40);
   }
+
+  // -------------------------------------------------------------------------
+  // Autoplay bot
+  // -------------------------------------------------------------------------
+
+  toggleBot(on = !this.bot.on) {
+    if (on === this.bot.on) return;
+    this.bot.setOn(on);
+    ui.bot.value = { on, lines: on ? ui.bot.value.lines.slice(-1) : [] };
+    this.play(on ? 'ui_open' : 'ui_close');
+    if (on) ui.paused.value = false;
+    else ui.notify({ kind: 'info', title: t('Bot is off. The factory is yours again.') });
+  }
+
+  private botSay(text: string) {
+    const lines = [...ui.bot.value.lines, { id: ++this.botLine, text }].slice(-4);
+    ui.bot.value = { on: this.bot.on, lines };
+  }
+
+  /** Follow the bot with the camera, unless the player moved it a moment ago. */
+  private botFocus(tx: number, ty: number) {
+    if (performance.now() - (this.input?.camTouched ?? -1e9) < 8000) return;
+    this.rig.focus(tx - 63.5, ty - 63.5, Math.max(34, Math.min(this.rig.goalDistance, 58)));
+  }
 }
 
-export function fmt(n: number): string {
-  const a = Math.abs(n);
-  if (a >= 1e9) return (n / 1e9).toFixed(a >= 1e10 ? 1 : 2) + 'B';
-  if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M';
-  if (a >= 1e4) return (n / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K';
-  return Math.round(n).toLocaleString('en-US');
-}
+export { fmt } from './format';

@@ -87,6 +87,8 @@ export const hasSave = signal(false);
 export const icons = signal<Record<string, string>>({});
 export const victory = signal(false);
 export const phaseBanner = signal<{ phase: number; name: string; kicker?: string } | null>(null);
+/** Autoplay bot: whether it is on and its latest captions, oldest first. */
+export const bot = signal<{ on: boolean; lines: { id: number; text: string }[] }>({ on: false, lines: [] });
 
 let noteId = 1;
 export function notify(n: Omit<Note, 'id' | 'at'>) {

@@ -100,6 +100,13 @@ const P: Record<string, JSX.Element> = {
       <path d="M8 4v5h7V4M8 20v-6h8v6" />
     </>
   ),
+  bot: (
+    <>
+      <rect x="5" y="8" width="14" height="11" rx="2.5" />
+      <path d="M12 8V4.5M9.5 13h.01M14.5 13h.01M9.5 16.2h5M3 12.5v3M21 12.5v3" />
+      <circle cx="12" cy="3.6" r="1.1" />
+    </>
+  ),
 };
 
 export function Glyph({ name, size }: { name: string; size?: number }) {

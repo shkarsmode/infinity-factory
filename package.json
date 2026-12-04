@@ -19,6 +19,8 @@
   "dependencies": {
     "@fontsource/barlow": "^5.3.0",
     "@fontsource/barlow-condensed": "^5.3.0",
+    "@fontsource/fira-sans": "^5.3.0",
+    "@fontsource/fira-sans-condensed": "^5.3.0",
     "@preact/signals": "^2.11.4",
     "idb-keyval": "^6.3.0",
     "n8ao": "^2.1.0",

@@ -29,9 +29,13 @@ license; the full license texts are included in the respective packages under
 |---|---|---|
 | Barlow (400, 500, 600) | SIL Open Font License 1.1 | https://github.com/jpt/barlow, packaged by https://fontsource.org |
 | Barlow Condensed (500, 600, 700, 800) | SIL Open Font License 1.1 | https://github.com/jpt/barlow, packaged by https://fontsource.org |
+| Fira Sans (Cyrillic subset, 400, 500, 600) | SIL Open Font License 1.1 | https://github.com/mozilla/Fira, packaged by https://fontsource.org |
+| Fira Sans Condensed (Cyrillic subset, 500, 600, 700, 800) | SIL Open Font License 1.1 | https://github.com/mozilla/Fira, packaged by https://fontsource.org |
 
-Barlow is designed by Jeremy Tribby. The OFL allows bundling and redistribution with
-software, including commercial software, as long as the fonts are not sold on their own.
+Barlow is designed by Jeremy Tribby. Fira Sans is designed by Carrois Apostrophe for
+Mozilla; the game uses it for Cyrillic text, which Barlow does not cover. The OFL allows
+bundling and redistribution with software, including commercial software, as long as the
+fonts are not sold on their own.
 
 ## Build tools (not shipped)
 

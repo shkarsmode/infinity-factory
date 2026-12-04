@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { useRef } from 'preact/hooks';
 import { ITEMS } from '../game/content/items';
-import { BOON, PHASES, TECHS } from '../game/content/progression';
+import { PHASES, TECH, TECHS } from '../game/content/progression';
 import { fmt } from '../game/Game';
+import { boonDesc, boonName, itemName, type Lang, lang, setLang, t, techDesc, techEffect, techName } from '../i18n';
 import { Glyph } from './glyphs';
 import { Icon, itemIcon, Spark } from './hud';
 import { ref } from './ref';
@@ -19,7 +20,7 @@ function Window({ title, sub, children, width }: { title: string; sub?: string; 
         <header>
           <h2>{title}</h2>
           {sub ? <span class="sub">{sub}</span> : null}
-          <button class="icon-btn close" onClick={close} title="Close (Esc)">
+          <button class="icon-btn close" onClick={close} title={t('Close (Esc)')}>
             <Glyph name="close" size={16} />
           </button>
         </header>
@@ -39,36 +40,39 @@ function Research() {
   const sim = game.sim;
   const tiers = [0, 1, 2, 3];
   return (
-    <Window title="Research" sub={`Spend credits on permanent upgrades. Tiers open as the Engine grows. Balance $${fmt(sim.credits)}`}>
+    <Window title={t('Research')} sub={t('Spend credits on permanent upgrades. Tiers open as the Engine grows. Balance ${amount}', { amount: fmt(sim.credits) })}>
       <div class="tiers">
         {tiers.map((tier) => {
           const locked = tier > sim.phase;
           return (
             <div class="tier-row" key={tier}>
               <div class={`tier-name ${locked ? 'locked' : ''}`}>
-                Tier
+                {t('Tier')}
                 <b>{['0', 'I', 'II', 'III'][tier]}</b>
-                {locked ? `After Phase ${PHASES[tier - 1].numeral}` : 'Available'}
+                {locked ? t('After Phase {n}', { n: PHASES[tier - 1].numeral }) : t('Available')}
               </div>
               <div class="techs">
-                {TECHS.filter((t) => t.tier === tier).map((t) => {
-                  const st = sim.techState(t);
-                  const afford = sim.credits >= t.cost;
+                {TECHS.filter((x) => x.tier === tier).map((tech) => {
+                  const st = sim.techState(tech);
+                  const afford = sim.credits >= tech.cost;
                   const cls = st === 'done' ? 'done' : st === 'locked' ? 'locked' : afford ? 'affordable' : '';
                   return (
                     <button
-                      key={t.key}
+                      key={tech.key}
                       class={`tech ${cls}`}
                       onClick={() => {
                         if (st !== 'available') return;
-                        if (!game.research(t.key)) ui.notify({ kind: 'bad', title: 'Not enough credits', text: `${t.name} costs $${fmt(t.cost)}` });
+                        if (!game.research(tech.key))
+                          ui.notify({ kind: 'bad', title: t('Not enough credits'), text: t('{name} costs ${cost}', { name: techName(tech), cost: fmt(tech.cost) }) });
                       }}
                     >
-                      <h4>{t.name}</h4>
-                      <div class="eff">{t.effect}</div>
-                      <p>{t.desc}</p>
-                      {t.requires && st === 'locked' && !locked ? <p style={{ color: '#ffb347', margin: '-16px 0 18px' }}>Needs {t.requires.map((k) => TECHS.find((x) => x.key === k)?.name).join(', ')}</p> : null}
-                      <span class={`price num ${st === 'available' && !afford ? 'short' : ''}`}>{st === 'done' ? 'Researched' : `$${fmt(t.cost)}`}</span>
+                      <h4>{techName(tech)}</h4>
+                      <div class="eff">{techEffect(tech)}</div>
+                      <p>{techDesc(tech)}</p>
+                      {tech.requires && st === 'locked' && !locked ? (
+                        <p style={{ color: '#ffb347', margin: '-16px 0 18px' }}>{t('Needs {list}', { list: tech.requires.map((k) => (TECH[k] ? techName(TECH[k]) : k)).join(', ') })}</p>
+                      ) : null}
+                      <span class={`price num ${st === 'available' && !afford ? 'short' : ''}`}>{st === 'done' ? t('Researched') : `$${fmt(tech.cost)}`}</span>
                     </button>
                   );
                 })}
@@ -92,15 +96,15 @@ function Market() {
   const ev = m.event;
   const rows = ITEMS.filter((it) => it.tier <= Math.max(sim.phase, 0) || sim.stats.lifetimeProduced[it.id] > 0);
   return (
-    <Window title="Market" sub="Selling floods a market and lowers its price; it recovers over time. Spread your sales.">
+    <Window title={t('Market')} sub={t('Selling floods a market and lowers its price; it recovers over time. Spread your sales.')}>
       {ev ? (
         <div class="panel" style={{ padding: '10px 14px', marginBottom: '12px', display: 'flex', gap: '10px', alignItems: 'center' }}>
           <Icon k={itemIcon(ev.item)} size={34} />
           <div>
             <div class="title" style={{ color: ev.kind === 'surge' ? '#6ee391' : '#ff5f4d' }}>
-              {ev.kind === 'surge' ? 'Demand surge' : 'Market glut'}: {ITEMS[ev.item].name} x{ev.mult.toFixed(1)}
+              {ev.kind === 'surge' ? t('Demand surge') : t('Market glut')}: {itemName(ev.item)} x{ev.mult.toFixed(1)}
             </div>
-            <div style={{ color: '#9a958c', fontSize: '12.5px' }}>Ends in {Math.max(0, Math.round(ev.until - sim.time))} s</div>
+            <div style={{ color: '#9a958c', fontSize: '12.5px' }}>{t('Ends in {s} s', { s: Math.max(0, Math.round(ev.until - sim.time)) })}</div>
           </div>
         </div>
       ) : null}
@@ -108,13 +112,13 @@ function Market() {
         <table class="grid">
           <thead>
             <tr>
-              <th>Item</th>
-              <th class="r">Base</th>
-              <th class="r">Price now</th>
-              <th>Trend (10 min)</th>
-              <th>Demand</th>
-              <th class="r">Sold / min</th>
-              <th class="r">Made / min</th>
+              <th>{t('Item')}</th>
+              <th class="r">{t('Base')}</th>
+              <th class="r">{t('Price now')}</th>
+              <th>{t('Trend (10 min)')}</th>
+              <th>{t('Demand')}</th>
+              <th class="r">{t('Sold / min')}</th>
+              <th class="r">{t('Made / min')}</th>
             </tr>
           </thead>
           <tbody>
@@ -128,7 +132,7 @@ function Market() {
                   <td>
                     <div class="it">
                       <Icon k={itemIcon(it.id)} size={28} />
-                      {it.name}
+                      {itemName(it.id)}
                     </div>
                   </td>
                   <td class="r num">${it.price}</td>
@@ -177,12 +181,12 @@ function Chart({ series, colors, labels }: { series: number[][]; colors: string[
         );
       })}
       {labels.map((l, k) => (
-        <text key={l} x={10 + k * 110} y="16" fill={colors[k]} font-size="12" font-family="Barlow Condensed">
+        <text key={l} x={10 + k * 110} y="16" fill={colors[k]} font-size="12" font-family="Barlow Condensed, Fira Sans Condensed, sans-serif">
           {l}
         </text>
       ))}
-      <text x={w - 8} y="16" fill="rgba(255,255,255,0.4)" font-size="11" text-anchor="end" font-family="Barlow Condensed">
-        max {fmt(max)}
+      <text x={w - 8} y="16" fill="rgba(255,255,255,0.4)" font-size="11" text-anchor="end" font-family="Barlow Condensed, Fira Sans Condensed, sans-serif">
+        {t('max {v}', { v: fmt(max) })}
       </text>
     </svg>
   );
@@ -200,46 +204,44 @@ function Stats() {
   const hours = Math.floor(game.playTime / 3600);
   const mins = Math.floor((game.playTime % 3600) / 60);
   return (
-    <Window title="Statistics" sub="Last 30 minutes">
+    <Window title={t('Statistics')} sub={t('Last 30 minutes')}>
       <div class="stat-tiles">
         <div class="stat-tile">
-          <div class="label">Income</div>
+          <div class="label">{t('Income')}</div>
           <div class="v num" style={{ color: '#6ee391' }}>
-            ${fmt(st.incomePerMin())}/min
+            {t('${v}/min', { v: fmt(st.incomePerMin()) })}
           </div>
         </div>
         <div class="stat-tile">
-          <div class="label">Total earned</div>
+          <div class="label">{t('Total earned')}</div>
           <div class="v num">${fmt(sim.earned)}</div>
         </div>
         <div class="stat-tile">
-          <div class="label">Structures</div>
+          <div class="label">{t('Structures')}</div>
           <div class="v num">{sim.entities.size - 1}</div>
         </div>
         <div class="stat-tile">
-          <div class="label">Play time</div>
-          <div class="v num">
-            {hours}h {String(mins).padStart(2, '0')}m
-          </div>
+          <div class="label">{t('Play time')}</div>
+          <div class="v num">{t('{h}h {m}m', { h: hours, m: String(mins).padStart(2, '0') })}</div>
         </div>
       </div>
       <div class="two">
         <div>
-          <span class="label">Income per minute</span>
-          <Chart series={[income]} colors={['#6ee391']} labels={['Income']} />
+          <span class="label">{t('Income per minute')}</span>
+          <Chart series={[income]} colors={['#6ee391']} labels={[t('Income')]} />
           <span class="label" style={{ display: 'block', marginTop: '14px' }}>
-            Power (MW)
+            {t('Power (MW)')}
           </span>
-          <Chart series={[supply, demand]} colors={['#59d6ff', '#ffb347']} labels={['Supply', 'Demand']} />
+          <Chart series={[supply, demand]} colors={['#59d6ff', '#ffb347']} labels={[t('Supply'), t('Demand')]} />
         </div>
         <div class="scroll-y">
           <table class="grid">
             <thead>
               <tr>
-                <th>Item</th>
-                <th class="r">Made/min</th>
-                <th class="r">Used/min</th>
-                <th class="r">Sold/min</th>
+                <th>{t('Item')}</th>
+                <th class="r">{t('Made/min')}</th>
+                <th class="r">{t('Used/min')}</th>
+                <th class="r">{t('Sold/min')}</th>
               </tr>
             </thead>
             <tbody>
@@ -248,7 +250,7 @@ function Stats() {
                   <td>
                     <div class="it">
                       <Icon k={itemIcon(it.id)} size={24} />
-                      {it.name}
+                      {itemName(it.id)}
                     </div>
                   </td>
                   <td class="r num">{fmt(st.ratePerMin('produced', it.id))}</td>
@@ -273,8 +275,12 @@ function Contracts() {
   const sim = ref.game.sim;
   const list = sim.orders.list;
   return (
-    <Window title="Contracts" sub={`Buyers pay a bonus for deliveries sold anywhere before the deadline. Fulfilled: ${sim.orders.completed}`} width={900}>
-      {list.length === 0 ? <p style={{ color: '#9a958c' }}>No open contracts. New offers arrive every few minutes.</p> : null}
+    <Window
+      title={t('Contracts')}
+      sub={t('Buyers pay a bonus for deliveries sold anywhere before the deadline. Fulfilled: {n}', { n: sim.orders.completed })}
+      width={900}
+    >
+      {list.length === 0 ? <p style={{ color: '#9a958c' }}>{t('No open contracts. New offers arrive every few minutes.')}</p> : null}
       <div class="orders">
         {list.map((o) => {
           const left = Math.max(0, o.expiresAt - sim.time);
@@ -286,7 +292,7 @@ function Contracts() {
                   <div class="q num">
                     {o.delivered} / {o.qty}
                   </div>
-                  <div style={{ color: '#9a958c' }}>{ITEMS[o.item].name}</div>
+                  <div style={{ color: '#9a958c' }}>{itemName(o.item)}</div>
                 </div>
                 <div class="time num">
                   {Math.floor(left / 60)}:{String(Math.floor(left % 60)).padStart(2, '0')}
@@ -296,7 +302,7 @@ function Contracts() {
                 <i style={{ width: `${(o.delivered / o.qty) * 100}%` }} />
               </div>
               <div class="rw num" style={{ marginTop: '8px' }}>
-                Bonus +${fmt(o.reward)}
+                {t('Bonus +${amount}', { amount: fmt(o.reward) })}
               </div>
             </div>
           );
@@ -322,6 +328,23 @@ function Seg<T extends string>({ value, options, onChange }: { value: T; options
   );
 }
 
+/** Ukrainian / English switch, shown on the title screen and in Settings. */
+export function LangSwitch() {
+  return (
+    <Seg<Lang>
+      value={lang.value}
+      options={[
+        ['uk', 'Українська'],
+        ['en', 'English'],
+      ]}
+      onChange={(v) => {
+        setLang(v);
+        ref.game?.play('ui_click');
+      }}
+    />
+  );
+}
+
 export function SettingsBody({ inGame }: { inGame: boolean }) {
   const s = ui.settings.value;
   const game = ref.game;
@@ -341,41 +364,63 @@ export function SettingsBody({ inGame }: { inGame: boolean }) {
   return (
     <div class="settings">
       <div class="field">
-        <span class="label">Graphics quality</span>
-        <Seg value={s.quality} options={[['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]} onChange={(v) => set({ quality: v })} />
+        <span class="label">{t('Language')}</span>
+        <LangSwitch />
       </div>
       <div class="field">
-        <span class="label">Time of day</span>
-        <Seg value={s.timeMode} options={[['cycle', 'Cycle'], ['golden', 'Golden'], ['noon', 'Noon'], ['night', 'Night']]} onChange={(v) => set({ timeMode: v })} />
+        <span class="label">{t('Graphics quality')}</span>
+        <Seg
+          value={s.quality}
+          options={[
+            ['low', t('Low')],
+            ['medium', t('Medium')],
+            ['high', t('High')],
+            ['ultra', t('Ultra')],
+          ]}
+          onChange={(v) => set({ quality: v })}
+        />
       </div>
-      {slider('master', 'Master volume')}
-      {slider('music', 'Music')}
-      {slider('sfx', 'Effects')}
-      {slider('ambience', 'Ambience and machines')}
+      <div class="field">
+        <span class="label">{t('Time of day')}</span>
+        <Seg
+          value={s.timeMode}
+          options={[
+            ['cycle', t('Cycle')],
+            ['golden', t('Golden')],
+            ['noon', t('Noon')],
+            ['night', t('Night')],
+          ]}
+          onChange={(v) => set({ timeMode: v })}
+        />
+      </div>
+      {slider('master', t('Master volume'))}
+      {slider('music', t('Music'))}
+      {slider('sfx', t('Effects'))}
+      {slider('ambience', t('Ambience and machines'))}
       <label class="toggle">
         <input type="checkbox" checked={s.edgePan} onChange={(e) => set({ edgePan: (e.target as HTMLInputElement).checked })} />
-        Scroll the map at screen edges
+        {t('Scroll the map at screen edges')}
       </label>
       <label class="toggle">
         <input type="checkbox" checked={s.invertOrbit} onChange={(e) => set({ invertOrbit: (e.target as HTMLInputElement).checked })} />
-        Invert camera rotation
+        {t('Invert camera rotation')}
       </label>
       <label class="toggle">
         <input type="checkbox" checked={s.showFps} onChange={(e) => set({ showFps: (e.target as HTMLInputElement).checked })} />
-        Show frame rate
+        {t('Show frame rate')}
       </label>
       {inGame ? (
         <div class="field" style={{ gridColumn: '1 / -1' }}>
-          <span class="label">Save</span>
+          <span class="label">{t('Save')}</span>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
               class="btn"
               onClick={async () => {
                 const ok = await game.save();
-                ui.notify({ kind: ok ? 'good' : 'bad', title: ok ? 'Game saved' : 'Save failed' });
+                ui.notify({ kind: ok ? 'good' : 'bad', title: ok ? t('Game saved') : t('Save failed') });
               }}
             >
-              <Glyph name="save" size={16} /> Save now
+              <Glyph name="save" size={16} /> {t('Save now')}
             </button>
             <button
               class="btn"
@@ -388,10 +433,10 @@ export function SettingsBody({ inGame }: { inGame: boolean }) {
                 setTimeout(() => URL.revokeObjectURL(a.href), 2000);
               }}
             >
-              Export file
+              {t('Export file')}
             </button>
             <button class="btn" onClick={() => file.current?.click()}>
-              Import file
+              {t('Import file')}
             </button>
             <input
               ref={file}
@@ -404,7 +449,7 @@ export function SettingsBody({ inGame }: { inGame: boolean }) {
               }}
             />
           </div>
-          <p style={{ color: '#9a958c', fontSize: '12.5px' }}>The game saves itself every 30 seconds and when you leave. Progress stays in this browser.</p>
+          <p style={{ color: '#9a958c', fontSize: '12.5px' }}>{t('The game saves itself every 30 seconds and when you leave. Progress stays in this browser.')}</p>
         </div>
       ) : null}
     </div>
@@ -413,7 +458,7 @@ export function SettingsBody({ inGame }: { inGame: boolean }) {
 
 function Settings() {
   return (
-    <Window title="Settings" width={760}>
+    <Window title={t('Settings')} width={760}>
       <SettingsBody inGame />
     </Window>
   );
@@ -421,23 +466,29 @@ function Settings() {
 
 function Help() {
   const keys: [string[], string][] = [
-    [['W', 'A', 'S', 'D'], 'Move the camera (hold Shift for faster)'],
-    [['Right drag'], 'Rotate the camera; right click cancels'],
-    [['Wheel'], 'Zoom toward the cursor'],
-    [['Left drag'], 'Pan the map when no tool is selected'],
-    [['Q', 'E'], 'Turn the camera'],
-    [['1', '...', '0'], 'Pick a building (see the build bar)'],
-    [['R'], 'Rotate the building being placed, or the selected one'],
-    [['C'], 'Copy the building under the cursor, with its recipe'],
-    [['X'], 'Demolish tool: click or drag an area, full refund'],
-    [['L'], 'Land view: buy sectors next to yours'],
-    [['T', 'M', 'K', 'G'], 'Research, Market, Contracts, Statistics'],
-    [['Space'], 'Pause; [ and ] change game speed'],
-    [['F'], 'Fly to the Infinity Engine'],
-    [['Esc'], 'Cancel, close windows'],
+    [['W', 'A', 'S', 'D'], t('Move the camera (hold Shift for faster)')],
+    [[t('Right drag')], t('Rotate the camera; right click cancels')],
+    [[t('Wheel')], t('Zoom toward the cursor')],
+    [[t('Left drag')], t('Pan the map when no tool is selected')],
+    [['Q', 'E'], t('Turn the camera')],
+    [['1', '...', '0'], t('Pick a building (see the build bar)')],
+    [['R'], t('Rotate the building being placed, or the selected one')],
+    [['C'], t('Copy the building under the cursor, with its recipe')],
+    [['X'], t('Demolish tool: click or drag an area, full refund')],
+    [['L'], t('Land view: buy sectors next to yours')],
+    [['T', 'M', 'K', 'G'], t('Research, Market, Contracts, Statistics')],
+    [['B'], t('Bot: plays by itself and explains each step')],
+    [[t('Space')], t('Pause; [ and ] change game speed')],
+    [['F'], t('Fly to the Infinity Engine')],
+    [['Esc'], t('Cancel, close windows')],
   ];
+  const para = (head: string, body: string, first = false) => (
+    <p style={first ? { marginTop: 0 } : undefined}>
+      <b style={{ color: '#ffd36b' }}>{head}</b> {body}
+    </p>
+  );
   return (
-    <Window title="Controls" sub="How to build" width={820}>
+    <Window title={t('Controls')} sub={t('How to build')} width={820}>
       <div class="two">
         <div class="keys">
           {keys.map(([k, d]) => (
@@ -452,18 +503,17 @@ function Help() {
           ))}
         </div>
         <div style={{ color: '#cfc9bf', lineHeight: 1.55, fontSize: '13.5px' }}>
-          <p style={{ marginTop: 0 }}>
-            <b style={{ color: '#ffd36b' }}>The goal.</b> The Infinity Engine in the middle of the canyon asks for goods in five phases. Each phase unlocks new machines, recipes and research.
-          </p>
-          <p>
-            <b style={{ color: '#ffd36b' }}>Belts.</b> Machines accept items from any side and push products out of the side with the glowing arrow. A belt pointing into a belt from the side merges into it.
-          </p>
-          <p>
-            <b style={{ color: '#ffd36b' }}>Money.</b> Anything that reaches the Engine or a Trade Port is sold. Prices drop when you flood one market, so make many different goods.
-          </p>
-          <p>
-            <b style={{ color: '#ffd36b' }}>Status lights.</b> Green working, amber waiting for input, orange output blocked, blue no recipe, red no resource or fuel.
-          </p>
+          {para(
+            t('The goal.'),
+            t('The Infinity Engine in the middle of the canyon asks for goods in five phases. Each phase unlocks new machines, recipes and research.'),
+            true,
+          )}
+          {para(
+            t('Belts.'),
+            t('Machines accept items from any side and push products out of the side with the glowing arrow. A belt pointing into a belt from the side merges into it.'),
+          )}
+          {para(t('Money.'), t('Anything that reaches the Engine or a Trade Port is sold. Prices drop when you flood one market, so make many different goods.'))}
+          {para(t('Status lights.'), t('Green working, amber waiting for input, orange output blocked, blue no recipe, red no resource or fuel.'))}
         </div>
       </div>
     </Window>
@@ -492,16 +542,16 @@ export function BoonChoice() {
     <div class="backdrop">
       <div style={{ textAlign: 'center' }}>
         <div class="label" style={{ color: '#b48cff', fontSize: '14px' }}>
-          Resonance {ref.game.sim.resonance}
+          {t('Resonance {n}', { n: ref.game.sim.resonance })}
         </div>
         <h1 class="title" style={{ fontSize: '44px', margin: '6px 0 24px' }}>
-          Choose a boon
+          {t('Choose a boon')}
         </h1>
         <div class="boons">
           {opts.map((k) => (
             <button key={k} class="boon" onClick={() => ref.game.chooseBoon(k)}>
-              <h3>{BOON[k]?.name}</h3>
-              <p>{BOON[k]?.desc}</p>
+              <h3>{boonName(k)}</h3>
+              <p>{boonDesc(k)}</p>
             </button>
           ))}
         </div>
@@ -519,15 +569,16 @@ export function Welcome() {
     <div class="backdrop">
       <div class="panel window welcome" style={{ width: '520px', textAlign: 'center' }}>
         <div class="body" style={{ padding: '30px' }}>
-          <div class="label">While you were away</div>
+          <div class="label">{t('While you were away')}</div>
           <div style={{ color: '#cfc9bf', margin: '8px 0 4px' }}>
-            {h > 0 ? `${h} h ` : ''}
-            {m} min of production{w.capped ? ' (offline limit reached)' : ''}
+            {h > 0 ? t('{h} h ', { h }) : ''}
+            {t('{m} min of production', { m })}
+            {w.capped ? t(' (offline limit reached)') : ''}
           </div>
           <div class="big num">+${fmt(w.credits)}</div>
-          <p style={{ color: '#9a958c', fontSize: '13px' }}>Research Night Shift to earn more while away.</p>
+          <p style={{ color: '#9a958c', fontSize: '13px' }}>{t('Research Night Shift to earn more while away.')}</p>
           <button class="btn primary" style={{ marginTop: '10px', width: '200px' }} onClick={() => (ui.welcome.value = null)}>
-            Collect
+            {t('Collect')}
           </button>
         </div>
       </div>

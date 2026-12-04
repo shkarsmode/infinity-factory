@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { B, BUILDINGS, type BuildingDef, type BuildingKey, CATEGORIES, type Category } from '../game/content/buildings';
 import { ITEMS } from '../game/content/items';
-import { PHASES, TECHS } from '../game/content/progression';
+import { PHASES, TECH, TECHS } from '../game/content/progression';
 import { recipesFor } from '../game/content/recipes';
 import { fmt } from '../game/Game';
 import { TUTORIAL } from '../game/sim/tutorial';
+import { bDesc, bName, catName, itemName, phaseName, t, techName, tutHint, tutTitle } from '../i18n';
 import { ref } from './ref';
 import * as ui from './store';
 import { Glyph } from './glyphs';
@@ -55,14 +56,14 @@ function Credits() {
   const hist = sim.stats.series(sim.stats.incomeHist).slice(-36);
   return (
     <div class="panel credits">
-      <div class="label">Credits</div>
+      <div class="label">{t('Credits')}</div>
       <div class="amount num">
         <span class="cur">$</span>
         <span ref={el}>{Math.round(sim.credits).toLocaleString('en-US')}</span>
       </div>
       <div class="rate num">
         <span>+${fmt(inc)}</span>
-        <span class="dim">/ min</span>
+        <span class="dim">{t('/ min')}</span>
         <Spark data={hist} />
       </div>
     </div>
@@ -75,12 +76,12 @@ function EngineCard() {
   const reqs = sim.currentReqs();
   const phase = PHASES[sim.phase];
   const frac = sim.phaseFraction();
-  const title = phase ? `Phase ${phase.numeral}: ${phase.name}` : `Resonance ${sim.resonance + 1}`;
+  const title = phase ? t('Phase {n}: {name}', { n: phase.numeral, name: phaseName(sim.phase) }) : t('Resonance {n}', { n: sim.resonance + 1 });
   return (
-    <div class="panel engine-card" onClick={() => ref.game.focusEngine()} title="Infinity Engine (F to focus)">
+    <div class="panel engine-card" onClick={() => ref.game.focusEngine()} title={t('Infinity Engine (F to focus)')}>
       <div class="head">
         <span class="label" style={{ color: '#ffd36b' }}>
-          Infinity Engine
+          {t('Infinity Engine')}
         </span>
         <span class="phase">{title}</span>
         <span class="pct num">{Math.floor(frac * 100)}%</span>
@@ -89,10 +90,10 @@ function EngineCard() {
         {reqs.map(([item, n], i) => {
           const have = Math.min(n, sim.progress[i] ?? 0);
           return (
-            <div class="req" key={item} title={`${ITEMS[item].name}: ${have} / ${n}`}>
+            <div class="req" key={item} title={`${itemName(item)}: ${have} / ${n}`}>
               <div class="row">
                 <Icon k={itemIcon(item)} size={22} />
-                <span class="name">{ITEMS[item].name}</span>
+                <span class="name">{itemName(item)}</span>
                 <span class="n num">
                   {fmt(have)}/{fmt(n)}
                 </span>
@@ -116,14 +117,14 @@ function Power() {
   const low = sim.powerSat < 0.999 && demand > 0;
   const use = supply > 0 ? Math.min(1, demand / supply) : demand > 0 ? 1 : 0;
   return (
-    <div class="panel power" title="Power grid: demand / supply">
+    <div class="panel power" title={t('Power grid: demand / supply')}>
       <div class="row">
         <span style={{ color: low ? '#ff5f4d' : '#59d6ff' }}>
           <Glyph name="power" size={18} />
         </span>
-        <span class="label">Power</span>
+        <span class="label">{t('Power')}</span>
         <span class={`mw num ${low ? 'low' : ''}`} style={{ marginLeft: 'auto' }}>
-          {fmt(demand)} / {fmt(supply)} MW
+          {t('{a} / {b} MW', { a: fmt(demand), b: fmt(supply) })}
         </span>
       </div>
       <div class={`bar ${low ? 'red' : 'cyan'}`}>
@@ -135,8 +136,8 @@ function Power() {
 
 function Clock() {
   ui.tick.value;
-  const t = ref.game.env.dayTime;
-  const hours = (6 + t * 24) % 24;
+  const time = ref.game.env.dayTime;
+  const hours = (6 + time * 24) % 24;
   const h = Math.floor(hours);
   const m = Math.floor((hours - h) * 60);
   return (
@@ -152,14 +153,14 @@ function Speed() {
   return (
     <div class="panel speed">
       <Clock />
-      <button class={`icon-btn ${p ? 'on' : ''}`} title="Pause (Space)" onClick={() => (ui.paused.value = !p)}>
+      <button class={`icon-btn ${p ? 'on' : ''}`} title={t('Pause (Space)')} onClick={() => (ui.paused.value = !p)}>
         <Glyph name={p ? 'play' : 'pause'} size={16} />
       </button>
       {[1, 2, 3].map((v) => (
         <button
           key={v}
           class={`icon-btn ${!p && s === v ? 'on' : ''}`}
-          title={`Speed x${v}`}
+          title={t('Speed x{n}', { n: v })}
           onClick={() => {
             ui.speed.value = v;
             ui.paused.value = false;
@@ -176,13 +177,14 @@ function Toolbar() {
   ui.tick.value;
   const panel = ui.panel.value;
   const tool = ui.tool.value;
+  const botOn = ui.bot.value.on;
   const sim = ref.game.sim;
   const step = TUTORIAL[sim.tutorialStep];
   const open = (p: ui.Panel) => {
     ui.panel.value = panel === p ? 'none' : p;
     ref.game.play(panel === p ? 'ui_close' : 'ui_open');
   };
-  const affordable = TECHS.some((t) => sim.techState(t) === 'available' && sim.credits >= t.cost);
+  const affordable = TECHS.some((x) => sim.techState(x) === 'available' && sim.credits >= x.cost);
   const btn = (p: ui.Panel, glyph: string, title: string, key: string, attention = false) => (
     <button class={`icon-btn ${panel === p ? 'on' : ''} ${attention ? 'attention' : ''}`} title={`${title} (${key})`} onClick={() => open(p)}>
       <Glyph name={glyph} />
@@ -191,20 +193,24 @@ function Toolbar() {
   );
   return (
     <div class="panel toolbar">
-      {btn('research', 'research', 'Research', 'T', step?.key === 'research' || (affordable && sim.tutorialStep > 6))}
-      {btn('market', 'market', 'Market', 'M')}
-      {btn('contracts', 'contracts', 'Contracts', 'K', sim.orders.list.length > 0 && panel !== 'contracts' && false)}
-      {btn('stats', 'stats', 'Statistics', 'G')}
+      <button class={`icon-btn bot-btn ${botOn ? 'on' : ''}`} title={botOn ? t('Stop the bot (B)') : t('Start the bot (B)')} onClick={() => ref.game.toggleBot()}>
+        <Glyph name="bot" />
+        <span class="key">B</span>
+      </button>
+      {btn('research', 'research', t('Research'), 'T', step?.key === 'research' || (affordable && sim.tutorialStep > 6))}
+      {btn('market', 'market', t('Market'), 'M')}
+      {btn('contracts', 'contracts', t('Contracts'), 'K')}
+      {btn('stats', 'stats', t('Statistics'), 'G')}
       <button
         class={`icon-btn ${tool.kind === 'land' ? 'on' : ''} ${step?.key === 'land' ? 'attention' : ''}`}
-        title="Buy land (L)"
+        title={`${t('Buy land')} (L)`}
         onClick={() => ref.game.input.toggle({ kind: 'land' })}
       >
         <Glyph name="land" />
         <span class="key">L</span>
       </button>
-      {btn('help', 'help', 'Controls', 'H')}
-      {btn('settings', 'settings', 'Settings', 'Esc')}
+      {btn('help', 'help', t('Controls'), 'H')}
+      {btn('settings', 'settings', t('Settings'), 'Esc')}
     </div>
   );
 }
@@ -238,12 +244,39 @@ export function Objective() {
   if (!step || hidden) return null;
   return (
     <div class="panel objective" key={step.key} onDblClick={() => setHidden(true)}>
-      <div class="step">
-        Objective {i + 1} / {TUTORIAL.length}
+      <div class="step">{t('Objective {i} / {n}', { i: i + 1, n: TUTORIAL.length })}</div>
+      <h3>{tutTitle(step)}</h3>
+      <p>{tutHint(step)}</p>
+      {step.reward ? <div class="reward">{t('Reward +${amount}', { amount: fmt(step.reward) })}</div> : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bot captions
+// ---------------------------------------------------------------------------
+
+/** What the autoplay bot is doing, as subtitles above the build bar. */
+export function BotPanel() {
+  const b = ui.bot.value;
+  if (!b.on) return null;
+  const lines = b.lines.slice(-3);
+  return (
+    <div class="panel bot-panel">
+      <div class="head">
+        <span class="dot" />
+        <span class="label">{t('Bot is playing')}</span>
+        <button class="btn small" onClick={() => ref.game.toggleBot(false)} title={t('Stop the bot (B)')}>
+          {t('Stop the bot')}
+        </button>
       </div>
-      <h3>{step.title}</h3>
-      <p>{step.hint}</p>
-      {step.reward ? <div class="reward">Reward +${fmt(step.reward)}</div> : null}
+      <div class="lines">
+        {lines.map((l, k) => (
+          <div key={l.id} class={`line ${k === lines.length - 1 ? 'now' : ''}`}>
+            {l.text}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -254,10 +287,10 @@ export function Objective() {
 
 function lockReason(def: BuildingDef): string {
   const sim = ref.game.sim;
-  if (def.unlock.tier > sim.phase) return `Complete Engine Phase ${PHASES[def.unlock.tier - 1]?.numeral ?? def.unlock.tier}`;
+  if (def.unlock.tier > sim.phase) return t('Complete Engine Phase {n}', { n: PHASES[def.unlock.tier - 1]?.numeral ?? def.unlock.tier });
   if (def.unlock.tech && !sim.techs.has(def.unlock.tech)) {
-    const t = TECHS.find((x) => x.key === def.unlock.tech);
-    return `Research ${t?.name ?? def.unlock.tech}`;
+    const tech = TECH[def.unlock.tech];
+    return t('Research {name}', { name: tech ? techName(tech) : def.unlock.tech });
   }
   return '';
 }
@@ -288,38 +321,38 @@ function BuildCard({ def }: { def: BuildingDef }) {
           <Glyph name="lock" size={22} />
         </span>
       ) : null}
-      <span class="nm">{def.name}</span>
+      <span class="nm">{bName(def)}</span>
       <span class={`cost num ${sim.credits < def.cost ? 'short' : ''}`}>${fmt(def.cost)}</span>
       {tip ? (
         <div class="panel tip">
-          <h4>{def.name}</h4>
-          <p>{def.desc}</p>
-          {!unlocked ? <p style={{ color: '#ffb347' }}>Locked: {lockReason(def)}</p> : null}
+          <h4>{bName(def)}</h4>
+          <p>{bDesc(def)}</p>
+          {!unlocked ? <p style={{ color: '#ffb347' }}>{t('Locked: {reason}', { reason: lockReason(def) })}</p> : null}
           <div class="meta">
             <span>
-              Cost <b>${fmt(def.cost)}</b>
+              {t('Cost')} <b>${fmt(def.cost)}</b>
             </span>
             <span>
-              Size{' '}
+              {t('Size')}{' '}
               <b>
                 {def.w}x{def.h}
               </b>
             </span>
             {def.power ? (
               <span>
-                Power <b>{def.power} MW</b>
+                {t('Power')} <b>{t('{n} MW', { n: def.power })}</b>
               </span>
             ) : null}
             {def.powerGen ? (
               <span>
-                Output <b>{def.powerGen} MW</b>
+                {t('Output')} <b>{t('{n} MW', { n: def.powerGen })}</b>
               </span>
             ) : null}
           </div>
           {recipes.length ? (
             <div style={{ display: 'flex', gap: '4px', marginTop: '8px', flexWrap: 'wrap' }}>
               {recipes.map((r) => (
-                <span key={r.key} style={{ opacity: sim.recipeUnlocked(r) ? 1 : 0.3 }} title={ITEMS[r.output[0]].name}>
+                <span key={r.key} style={{ opacity: sim.recipeUnlocked(r) ? 1 : 0.3 }} title={itemName(r.output[0])}>
                   <Icon k={itemIcon(r.output[0])} size={30} />
                 </span>
               ))}
@@ -345,6 +378,10 @@ export function BuildBar() {
   const sim = ref.game.sim;
   const step = TUTORIAL[sim.tutorialStep];
   const highlightCat = step?.highlight ? B[step.highlight as BuildingKey]?.category : null;
+  // A new objective opens the tab that holds the building it asks for.
+  useEffect(() => {
+    if (highlightCat) setCat(highlightCat);
+  }, [step?.key]);
   const defs = BUILDINGS.filter((d) => d.category === cat && d.buildable);
   return (
     <div class="buildbar">
@@ -359,7 +396,7 @@ export function BuildBar() {
               ref.game.play('ui_click');
             }}
           >
-            {c.name}
+            {catName(c.key, c.name)}
           </button>
         ))}
       </div>
@@ -370,11 +407,11 @@ export function BuildBar() {
         <div style={{ width: '10px' }} />
         <button
           class={`card tool demolish ${tool.kind === 'demolish' ? 'on' : ''}`}
-          title="Demolish (X): click or drag. Full refund."
+          title={t('Demolish (X): click or drag. Full refund.')}
           onClick={() => ref.game.input.toggle({ kind: 'demolish' })}
         >
           <Glyph name="demolish" />
-          <span class="nm">Demolish</span>
+          <span class="nm">{t('Demolish')}</span>
           <span class="hk">X</span>
         </button>
       </div>
@@ -430,7 +467,7 @@ export function PhaseBanner() {
   if (!b) return null;
   return (
     <div class="banner" key={b.phase}>
-      <div class="k">{b.kicker ?? `Phase ${PHASES[b.phase - 1]?.numeral ?? b.phase} complete`}</div>
+      <div class="k">{b.kicker ? t(b.kicker) : t('Phase {n} complete', { n: PHASES[b.phase - 1]?.numeral ?? b.phase })}</div>
       <h1>{b.name}</h1>
       <div class="line" />
     </div>

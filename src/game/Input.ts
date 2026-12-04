@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { COLORS, type RGB } from '../render/Overlay';
 import * as ui from '../ui/store';
 import { B, BUILDINGS, type BuildingKey, rotatedSize, worldPorts } from './content/buildings';
-import { ITEMS } from './content/items';
+import { bName, count, itemName, t } from '../i18n';
 import type { RecipeDef } from './content/recipes';
 import type { Game } from './Game';
 import { fmt } from './Game';
@@ -27,6 +27,8 @@ const _g = new THREE.Vector3();
 export class Input {
   private mouse = { x: 0, y: 0, ndcX: 0, ndcY: 0, inside: false };
   private keys = new Set<string>();
+  /** performance.now() of the last camera move by the player; the bot leaves the camera alone for a while after it. */
+  camTouched = -1e9;
   private drag: Drag | null = null;
   /** Hovered tile and continuous ground point. */
   tx = -1;
@@ -147,11 +149,13 @@ export class Input {
       if (Math.abs(dx) + Math.abs(dy) > 2) d.moved = true;
       const inv = ui.settings.value.invertOrbit ? -1 : 1;
       rig.orbit(-dx * 0.006 * inv, dy * 0.004 * inv);
+      this.camTouched = performance.now();
       d.x = e.clientX;
       d.y = e.clientY;
     } else if (d.kind === 'mpan') {
       const k = rig.distance * 0.0016;
       rig.pan((-(e.clientX - d.x) * k) / 1.0, (-(e.clientY - d.y) * k) / 1.0);
+      this.camTouched = performance.now();
       d.x = e.clientX;
       d.y = e.clientY;
     } else if (d.kind === 'pending') {
@@ -159,6 +163,7 @@ export class Input {
     } else if (d.kind === 'pan') {
       const now = rig.groundPoint(this.mouse.ndcX, this.mouse.ndcY, _g);
       if (now) rig.panWorld(d.ground.x - now.x, d.ground.z - now.z);
+      this.camTouched = performance.now();
     }
   };
 
@@ -180,6 +185,7 @@ export class Input {
     const factor = Math.exp(Math.sign(e.deltaY) * Math.min(1, Math.abs(e.deltaY) / 100) * 0.16);
     const p = this.game.rig.groundPoint(this.mouse.ndcX, this.mouse.ndcY, _g);
     this.game.rig.zoom(factor, p ?? undefined);
+    this.camTouched = performance.now();
   };
 
   // -------------------------------------------------------------------------
@@ -252,6 +258,9 @@ export class Input {
         break;
       case 'f':
         this.game.focusEngine();
+        break;
+      case 'b':
+        this.game.toggleBot();
         break;
       case ' ':
         e.preventDefault();
@@ -334,7 +343,7 @@ export class Input {
     const check = this.sim.canPlace(def, x, y, rot);
     if (!check.ok) {
       this.game.play('ui_error');
-      ui.hint.value = { text: check.reason ?? 'Cannot build here', bad: true };
+      ui.hint.value = { text: t(check.reason ?? 'Cannot build here'), bad: true };
       return;
     }
     this.sim.place(def, x, y, rot, this.carryRecipe);
@@ -367,7 +376,7 @@ export class Input {
     if (path.length === 1) ui.rotation.value = path[0].dir;
     if (short) {
       this.game.play('ui_error');
-      ui.notify({ kind: 'bad', title: 'Not enough credits', text: `Placed ${placed} conveyor${placed === 1 ? '' : 's'}.` });
+      ui.notify({ kind: 'bad', title: t('Not enough credits'), text: t('Placed {list}.', { list: count(placed, 'conveyor') }) });
     }
   }
 
@@ -388,7 +397,7 @@ export class Input {
     }
     let n = 0;
     for (const id of ids) if (this.sim.remove(id)) n++;
-    if (n > 3) ui.notify({ kind: 'info', title: `Demolished ${n} structures`, text: 'Full refund.' });
+    if (n > 3) ui.notify({ kind: 'info', title: t('Demolished {list}', { list: count(n, 'structure') }), text: t('Full refund.') });
   }
 
   private select() {
@@ -416,12 +425,12 @@ export class Input {
     if (sim.owned[sy * SECTORS + sx]) return;
     if (!sim.canBuySector(sx, sy)) {
       this.game.play('ui_error');
-      ui.hint.value = { text: 'Must border land you own', bad: true };
+      ui.hint.value = { text: t('Must border land you own'), bad: true };
       return;
     }
     if (!sim.buySector(sx, sy)) {
       this.game.play('ui_error');
-      ui.hint.value = { text: `Need $${fmt(sim.sectorCost())}`, bad: true };
+      ui.hint.value = { text: t('Need ${cost}', { cost: fmt(sim.sectorCost()) }), bad: true };
       return;
     }
     this.refreshLand();
@@ -452,9 +461,11 @@ export class Input {
     if (px || pz) {
       const fast = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 2.2 : 1;
       rig.pan(px * dt * 0.85 * fast, pz * dt * 0.85 * fast);
+      this.camTouched = performance.now();
     }
     if (this.keys.has('KeyQ')) rig.orbit(dt * 1.6, 0);
     if (this.keys.has('KeyE')) rig.orbit(-dt * 1.6, 0);
+    if (this.keys.has('KeyQ') || this.keys.has('KeyE')) this.camTouched = performance.now();
 
     if (!this.mouse.inside && !this.drag) {
       this.hoverEntity = null;
@@ -516,7 +527,7 @@ export class Input {
         ov.tile(p.x, p.y, c, 0.55);
         ov.arrow(p.x, p.y, p.dir, c, 1.1);
       }
-      ui.hint.value = { text: d ? `${path.length} tiles  $${fmt(cost)}` : `Conveyor $${B.belt.cost}  drag to lay a line, R to rotate`, bad: credits < 0 };
+      ui.hint.value = { text: d ? `${count(path.length, 'tile')}  $${fmt(cost)}` : t('Conveyor ${cost}  drag to lay a line, R to rotate', { cost: B.belt.cost }), bad: credits < 0 };
       return;
     }
     const def = B[key];
@@ -541,10 +552,11 @@ export class Input {
       }
     for (const p of worldPorts(def, x, y, rot)) ov.arrow(p.tx, p.ty, p.dir, COLORS.warn, 1.2, 0.08, 0.75);
     ov.ghost(key, x + w / 2 - 64, y + h / 2 - 64, -rot * (Math.PI / 2), check.ok);
-    let text = `${def.name}  $${fmt(def.cost)}`;
-    if (check.resource !== undefined && check.resource >= 0) text = `${ITEMS[check.resource].name}  ${check.tiles} tiles  ${Math.round(check.rate ?? 0)}/min  $${fmt(def.cost)}`;
-    if (check.replaces) text += '  replaces conveyor';
-    if (!check.ok) text = `${check.reason}`;
+    let text = `${bName(def)}  $${fmt(def.cost)}`;
+    if (check.resource !== undefined && check.resource >= 0)
+      text = `${itemName(check.resource)}  ${count(check.tiles ?? 0, 'tile')}  ${t('{v}/min', { v: Math.round(check.rate ?? 0) })}  $${fmt(def.cost)}`;
+    if (check.replaces) text += t('  replaces conveyor');
+    if (!check.ok) text = t(check.reason ?? 'Cannot build here');
     ui.hint.value = { text, bad: !check.ok };
   }
 
@@ -561,15 +573,15 @@ export class Input {
           ov.tile(x, y, COLORS.demolish, e && e.def.buildable ? 1 : 0.25);
           if (e && e.def.buildable) n++;
         }
-      ui.hint.value = { text: `Demolish ${n} tiles of structures (full refund)`, bad: true };
+      ui.hint.value = { text: t('Demolish {list} (full refund)', { list: count(n, 'tile') }), bad: true };
       return;
     }
     const e = this.hoverEntity;
     if (e && e.def.buildable) {
       for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) ov.tile(x, y, COLORS.demolish, 1);
       ov.brackets(e.x, e.y, e.w, e.h, COLORS.demolish, 1.2);
-      ui.hint.value = { text: `Demolish ${e.def.name}  +$${fmt(e.def.cost)}`, bad: true };
-    } else ui.hint.value = { text: 'Click a structure or drag an area to demolish', bad: true };
+      ui.hint.value = { text: t('Demolish {name}  +${cost}', { name: bName(e.def), cost: fmt(e.def.cost) }), bad: true };
+    } else ui.hint.value = { text: t('Click a structure or drag an area to demolish'), bad: true };
   }
 
   private drawLand() {
@@ -582,11 +594,11 @@ export class Input {
       this.landHover = s;
       this.refreshLand();
     }
-    if (sim.owned[s]) ui.hint.value = { text: 'Owned' };
-    else if (!sim.canBuySector(sx, sy)) ui.hint.value = { text: 'Must border land you own', bad: true };
+    if (sim.owned[s]) ui.hint.value = { text: t('Owned') };
+    else if (!sim.canBuySector(sx, sy)) ui.hint.value = { text: t('Must border land you own'), bad: true };
     else {
       const cost = sim.sectorCost();
-      ui.hint.value = { text: `Buy this sector  $${fmt(cost)}`, bad: sim.credits < cost };
+      ui.hint.value = { text: t('Buy this sector  ${cost}', { cost: fmt(cost) }), bad: sim.credits < cost };
     }
   }
 
